@@ -38,6 +38,8 @@ repos:
           "-sn", # Don't display the score
           "--rcfile=pyproject.toml",
         ]
+      # duplicate-code only compares the files of one process: split, it misses some
+      require_serial: true
 - repo: https://github.com/astral-sh/uv-pre-commit
   # uv version.
   rev: 0.13.6

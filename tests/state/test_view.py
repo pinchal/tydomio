@@ -1,10 +1,9 @@
 import json
-from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 
-from tests.builders import areas, config, data, devices
+from tests.builders import areas, config, data, devices, fresh_cache
 from tydomio.model.config import Group
 from tydomio.scrub import REDACTED, Secrets
 from tydomio.state.cache import Cache
@@ -28,28 +27,20 @@ def group(group_id: int, usage: str, name: str = "Group") -> Group:
 
 @pytest.fixture(name="cache")
 def synced_cache() -> Cache:
-    cache = Cache()
-    cache.apply_config(
-        config(
-            {
-                (10, 1): ("Shutter", "shutter"),
-                (20, 1): ("Boiler", "boiler"),
-                (30, 1): ("Alarm", "alarm"),
-            },
-            {7: ("Living", "area")},
-        )
-    )
-    cache.replace_devices(
+    endpoints = {
+        (10, 1): ("Shutter", "shutter"),
+        (20, 1): ("Boiler", "boiler"),
+        (30, 1): ("Alarm", "alarm"),
+    }
+    cache = fresh_cache(
+        config(endpoints, {7: ("Living", "area")}),
         devices(
             (10, 1, [data("position", 100)]),
             (20, 1, [data("batteryCmdDefect", 1.0), data("localMode", "NORMAL")]),
             (30, 1, [data("secret", "x")]),
         ),
-        [],
     )
     cache.replace_areas(areas((7, [data("hygroIn", 48.0)])), [])
-    cache.mark_connected()
-    cache.mark_synced(datetime(2026, 11, 2, 9, 14, 5, tzinfo=UTC))
     return cache
 
 

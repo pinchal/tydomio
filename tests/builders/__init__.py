@@ -86,21 +86,25 @@ def areas(*items: tuple[int, list[Data]]) -> AreasData:
     )
 
 
-def writable_cache() -> Cache:
-    """Build a fresh cache of shutters, heating endpoints, areas and groups to write."""
+def fresh_cache(home: Config, state: DevicesData) -> Cache:
+    """Build a connected and synced cache of the config and the devices data."""
     cache = Cache()
-    cache.apply_config(
-        config(
-            {
-                (10, 1): ("Shutter", "shutter"),
-                (20, 1): ("Boiler", "boiler"),
-                (30, 1): ("Thermostat", "re2020ControlBoiler"),
-            },
-            {7: ("Living", "re2020ControlBoiler"), 8: ("Hall", "hvac")},
-            {5: ("All shutters", "shutter"), 6: ("Heating", "boiler")},
-        )
-    )
-    cache.replace_devices(devices((10, 1, [data("position", 100)])), [])
+    cache.apply_config(home)
+    cache.replace_devices(state, [])
     cache.mark_connected()
     cache.mark_synced(datetime(2026, 11, 2, 9, 14, 5, tzinfo=UTC))
     return cache
+
+
+def writable_cache() -> Cache:
+    """Build a fresh cache of shutters, heating endpoints, areas and groups to write."""
+    home = config(
+        {
+            (10, 1): ("Shutter", "shutter"),
+            (20, 1): ("Boiler", "boiler"),
+            (30, 1): ("Thermostat", "re2020ControlBoiler"),
+        },
+        {7: ("Living", "re2020ControlBoiler"), 8: ("Hall", "hvac")},
+        {5: ("All shutters", "shutter"), 6: ("Heating", "boiler")},
+    )
+    return fresh_cache(home, devices((10, 1, [data("position", 100)])))

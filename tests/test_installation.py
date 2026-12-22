@@ -2,9 +2,9 @@ from collections.abc import Callable
 
 import pytest
 
+from tests.builders import config
 from tydomio.error import InvalidTarget
 from tydomio.installation import AreaRef, EndpointRef, GroupRef, Installation
-from tydomio.model.config import Config
 from tydomio.model.data import AreasData, Data, DevicesData, Endpoint, ModelItem
 from tydomio.model.usages import Area
 from tydomio.model.usages.boiler import Boiler
@@ -34,68 +34,15 @@ def devices_data(device_id: int, endpoint_id: int) -> DevicesData:
 
 
 def test_from_config_indexes_endpoints_by_device_and_endpoint() -> None:
-    config = Config.model_validate(
-        {
-            "date": 1,
-            "version_application": "1.0",
-            "endpoints": [
-                {
-                    "id_endpoint": 1,
-                    "first_usage": "shutter",
-                    "skill": "skill",
-                    "id_device": 10,
-                    "name": "name",
-                    "anticipation_start": False,
-                    "picto": "picto",
-                    "last_usage": "shutter",
-                    "widget_behavior": {"tutorial_id": "tutorial"},
-                }
-            ],
-            "old_tycam": False,
-            "moments": [],
-            "os": "tydom",
-            "groups": [],
-            "areas": [],
-            "scenarios": [],
-            "id_catalog": "catalog",
-            "version": "2.0",
-            "zigbee_networks": [],
-        }
-    )
+    installation = Installation.from_config(config({(10, 1): ("name", "shutter")}))
 
-    ref = Installation.from_config(config).endpoint(10, 1, Shutter)
-
-    assert ref == EndpointRef(10, 1, Shutter)
+    assert installation.endpoint(10, 1, Shutter) == EndpointRef(10, 1, Shutter)
 
 
 def test_from_config_indexes_groups_by_id() -> None:
-    config = Config.model_validate(
-        {
-            "date": 1,
-            "version_application": "1.0",
-            "endpoints": [],
-            "old_tycam": False,
-            "moments": [],
-            "os": "tydom",
-            "groups": [
-                {
-                    "group_all": False,
-                    "usage": "shutter",
-                    "name": "name",
-                    "id": 5,
-                    "is_group_user": True,
-                    "picto": "picto",
-                }
-            ],
-            "areas": [],
-            "scenarios": [],
-            "id_catalog": "catalog",
-            "version": "2.0",
-            "zigbee_networks": [],
-        }
-    )
+    installation = Installation.from_config(config({}, {}, {5: ("name", "shutter")}))
 
-    assert Installation.from_config(config).group(5, Shutter) == GroupRef(5, Shutter)
+    assert installation.group(5, Shutter) == GroupRef(5, Shutter)
 
 
 def test_endpoint_id_shared_by_two_devices_resolves_per_device() -> None:

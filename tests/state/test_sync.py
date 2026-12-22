@@ -10,6 +10,8 @@ import pytest
 from tests.builders import areas, config, devices
 from tests.builders import data as field
 from tests.conftest import (
+    REFRESH,
+    UNPROMPTED,
     FakeAuthorizationProvider,
     FakeConnectionFactory,
     FakeSleep,
@@ -17,6 +19,7 @@ from tests.conftest import (
     ScriptExhaustedError,
     answer_gets,
     put,
+    start_lines,
 )
 from tydomio.client import AsyncTydomClient
 from tydomio.model.data import AreasData, DevicesData
@@ -84,13 +87,6 @@ def position(cache: Cache) -> float | str | None:
 
 def messages(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [r.getMessage() for r in caplog.records if r.name == sync.__name__]
-
-
-def start_lines(*websockets: FakeWebsocket) -> list[bytes]:
-    return [m.split(b"\r\n")[0] for w in websockets for m in w.sent]
-
-
-REFRESH = b"POST /refresh/all HTTP/1.1"
 
 
 async def test_bootstrap_gets_config_devices_areas_then_is_synced_and_refreshes() -> (
@@ -289,10 +285,4 @@ async def test_each_connection_sends_only_the_bootstrap_gets_a_refresh_and_pings
 
     assert len(factory.authorizations) == 3
     for websocket in (first, second):
-        assert set(start_lines(websocket)) == {
-            b"GET /ping HTTP/1.1",
-            b"GET /configs/file HTTP/1.1",
-            b"GET /devices/data HTTP/1.1",
-            b"GET /areas/data HTTP/1.1",
-            REFRESH,
-        }
+        assert set(start_lines(websocket)) == UNPROMPTED
