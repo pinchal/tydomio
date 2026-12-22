@@ -11,7 +11,7 @@ from ..state.cache import Cache
 from ..state.view import get_state, utc_text
 from ..state.writer import (
     EVERYTHING,
-    HEATING,
+    SHUTTER,
     NotSent,
     Sent,
     write_fields,
@@ -25,7 +25,7 @@ type _FieldInfo = dict[str, dict[str, dict[str, str]]]
 LABEL: Final = "tui"
 WARNING: Final = "Some modes and low setpoints can leave the home unheated."
 _ENTER: Final = frozenset({10, 13, curses.KEY_ENTER})
-_ESC: Final = 27
+ESC: Final = 27
 _BACKSPACE: Final = frozenset({8, 127, curses.KEY_BACKSPACE})
 _MOVES: Final = {curses.KEY_UP: -1, curses.KEY_DOWN: 1}
 _CYCLES: Final = {curses.KEY_LEFT: -1, curses.KEY_RIGHT: 1}
@@ -364,15 +364,16 @@ class Ui:
             self.status = "cannot command: no editable field"
             return
         item = next(i for i in items if i["id"] == self._selected)
-        # from the raw config: a scrubbed display name could hide a heating usage
-        heating = write_model(config, self._selected, HEATING) is not None
+        # from the raw config: a scrubbed display name could hide a heating usage;
+        # a usage not known as a shutter is confirmed as heating, the safe side
+        heating = write_model(config, self._selected, SHUTTER) is None
         self._target = _Target(self._selected, str(item["name"]), heating)
         self._fields, self._field, self._error = fields, 0, None
         self.status = ""
         self.mode = "form"
 
     def _form_key(self, key: int) -> None:
-        if key == _ESC:
+        if key == ESC:
             self._close()
         elif key in _MOVES:
             self._field = max(0, min(self._field + _MOVES[key], len(self._fields)))

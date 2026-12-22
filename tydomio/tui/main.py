@@ -18,7 +18,7 @@ from ..state.sync import synced_client
 from ..state.writer import EVERYTHING, Writer
 from ..stderr_logging import set_levels
 from .logs import LogBuffer
-from .model import Ui
+from .model import ESC, Submission, Ui
 from .render import Window, draw
 
 _logger = logging.getLogger(__name__)
@@ -46,23 +46,33 @@ class Screen(Window, Protocol):
         ...
 
 
+def _apply(ui: Ui, key: int, *, usable: bool) -> Submission | None:
+    """Give the key to the UI; only Esc and `q` work when the screen is not usable."""
+    if usable or key == ESC:
+        return ui.handle_key(key)
+    ui.quit = key == ord("q")
+    return None
+
+
 async def _loop(
     screen: Screen, ui: Ui, logs: LogBuffer, writer: Writer, sleep: Sleep
 ) -> None:
     """Read the keys and draw until the user quits."""
     screen.timeout(0)
     idle = IDLE_DRAWS  # the first iteration draws
+    usable = False  # nothing shown yet
     while not ui.quit:
         key = screen.getch()
         if key == _NO_KEY:
             if idle >= IDLE_DRAWS:
-                draw(screen, ui, logs)
+                usable = draw(screen, ui, logs)
                 idle = 0
             idle += 1
             await sleep(TICK)
             continue
         # a resize only redraws: any key would cancel a heating confirmation
-        submission = None if key == curses.KEY_RESIZE else ui.handle_key(key)
+        resized = key == curses.KEY_RESIZE
+        submission = None if resized else _apply(ui, key, usable=usable)
         if submission is not None:
             # the reply may take a while: tell the user the command is on its way
             ui.status = "sending…"
@@ -72,7 +82,10 @@ async def _loop(
                 submission.target, submission.fields, EVERYTHING, submission.label
             )
             ui.show_result(result)
-        draw(screen, ui, logs)
+            # drop the keys typed meanwhile: a `q` would quit before the outcome is read
+            while screen.getch() != _NO_KEY:
+                pass
+        usable = draw(screen, ui, logs)
         idle = 0
 
 
@@ -171,6 +184,8 @@ def _wrapped(  # pragma: no cover - runs on the real curses screen
 def main() -> None:  # pragma: no cover - binds the real terminal and environment
     """Run the UI on the process's terminal and environment."""
     logs: list[str] = []
+    # by default curses holds Esc, and the whole loop with it, for a second
+    curses.set_escdelay(25)
     try:
         code = curses.wrapper(_wrapped, logs)
     except KeyboardInterrupt:

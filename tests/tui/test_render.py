@@ -15,7 +15,7 @@ from tests.tui.conftest import (
 from tydomio.state.cache import Cache
 from tydomio.tui.logs import LogBuffer
 from tydomio.tui.model import Ui
-from tydomio.tui.render import TOO_SMALL, draw
+from tydomio.tui.render import ENLARGE, TOO_SMALL, draw
 
 ENTER = 10
 BIDI = chr(0x202E)
@@ -326,7 +326,7 @@ def test_the_heating_warning_and_typed_word_stay_visible_in_a_short_pane() -> No
     assert "a log line" not in " ".join(texts)
 
 
-def test_the_confirmation_keeps_its_target_warning_prompt_and_typed_word() -> None:
+def five_value_confirmation() -> Ui:
     ui = Ui(make_cache(), SECRETS)
     ui.rows()
     for _ in range(4):
@@ -338,16 +338,34 @@ def test_the_confirmation_keeps_its_target_warning_prompt_and_typed_word() -> No
             ui.handle_key(key)
     for key in REVIEW:
         ui.handle_key(key)
-    for key in map(ord, "yes"):
-        ui.handle_key(key)
+    return ui
 
-    text = " ".join(drawn(ui, LogBuffer(SECRETS), (12, 60)).screen_text())
 
-    assert "Send to Living (a:7)" in text
-    assert "can leave the home" in text
-    assert "unheated." in text
-    assert "Type yes then Enter" in text
-    assert "> yes" in text
+@pytest.mark.parametrize("height", range(12, 25))
+def test_a_confirmation_is_usable_only_with_every_line_drawn(height: int) -> None:
+    ui = five_value_confirmation()
+    window = FakeWindow(height, 60)
+
+    usable = draw(window, ui, LogBuffer(SECRETS))
+
+    # what the right pane shows, its wrapped lines joined
+    pane = " ".join(c.shown for c in window.calls if c.x == 26)
+    assert usable == all(line.strip() in pane for line in ui.confirm_lines())
+    assert usable == (ENLARGE not in pane)
+    assert usable == (height > 15)
+
+
+def test_a_confirmation_too_tall_offers_only_to_cancel_or_quit() -> None:
+    window = drawn(five_value_confirmation(), LogBuffer(SECRETS), (12, 60))
+
+    assert window.screen_text()[-1].startswith("Esc cancels · q quit")
+
+
+@pytest.mark.parametrize("size", [(11, 60), (12, 59)])
+def test_a_terminal_under_the_minimum_is_not_usable(size: tuple[int, int]) -> None:
+    ui = Ui(make_cache(), SECRETS)
+
+    assert not draw(FakeWindow(*size), ui, LogBuffer(SECRETS))
 
 
 def call_with(window: FakeWindow, text: str) -> Call:

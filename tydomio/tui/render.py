@@ -12,12 +12,14 @@ from .model import DetailLine, Row, Ui
 MIN_WIDTH: Final = 60
 MIN_HEIGHT: Final = 12
 TOO_SMALL: Final = "terminal too small"
+ENLARGE: Final = "Enlarge the terminal to see all that would be sent."
 LOG_LINES: Final = 4
 _HINTS: Final = {
     "browse": "↑↓ move · Enter command · q quit",
     "form": "↑↓ move · type or ←→ choose · Enter next · Esc cancel",
     "confirm": "y send · any other key cancels",
     "heating": "type yes then Enter to send · Esc cancels",
+    "hidden": "Esc cancels · q quit",
 }
 _TITLES: Final = {"form": "Command", "confirm": "Confirm"}
 _WHITESPACE: Final = re.compile(r"\s+")
@@ -132,39 +134,33 @@ def _form_lines(ui: Ui, width: int, height: int) -> list[_Line]:
     return [(line, 0) for line in (target, *middle, *tail)]
 
 
-def _command_lines(ui: Ui, width: int, height: int) -> list[_Line]:
-    """Wrap the confirmation; if too many, keep the end (prompt, buffer).
-
-    It also keeps its first line, the target, whatever the values.
-    """
-    lines = ui.confirm_lines()
-    wrapped = [part for line in lines for part in textwrap.wrap(line, width) or [""]]
-    if len(wrapped) > height:
-        # the target first, then what fits of the end; height is at least 8
-        wrapped = wrapped[:1] + wrapped[1 - height :]
-    return [(line, 0) for line in wrapped[-height:]]
+def _wrapped(lines: list[str], width: int) -> list[_Line]:
+    return [(part, 0) for line in lines for part in textwrap.wrap(line, width)]
 
 
 def _right(ui: Ui, width: int, height: int) -> tuple[str, list[_Line]]:
-    """Give the title and the lines of the right box."""
+    """Give the title and the lines of the right box, a confirmation never cut."""
     if ui.mode == "form":
         return f"{_TITLES['form']} · {ui.form_name}", _form_lines(ui, width, height)
     if ui.mode != "browse":
-        return _TITLES[ui.mode], _command_lines(ui, width, height)
+        return _TITLES[ui.mode], _wrapped(ui.confirm_lines(), width)
     title, *lines = ui.detail() or [DetailLine("")]
     return title.text, _detail_lines(lines, width)[:height]
 
 
-def _last_line(ui: Ui, width: int) -> str:
+def _last_line(ui: Ui, width: int, *, usable: bool) -> str:
     """Give the hint at the left and the connection at the right, or both cut."""
-    hint = _HINTS["heating" if ui.heating_confirmation else ui.mode]
+    mode = "heating" if ui.heating_confirmation else ui.mode
+    hint = _HINTS[mode if usable else "hidden"]
     connection = _cell(ui.connection_line())
     if len(hint) + 2 + len(connection) <= width:
         return _aligned(hint, connection, width)
     return f"{hint} · {connection}"[:width].ljust(width)
 
 
-def _bottom(window: Window, ui: Ui, logs: LogBuffer, log_height: int) -> None:
+def _bottom(
+    window: Window, ui: Ui, logs: LogBuffer, log_height: int, *, usable: bool
+) -> None:
     """Draw the last log lines dimmed, the status, then the hint and connection."""
     height, width = window.getmaxyx()
     top = height - 2 - log_height
@@ -173,25 +169,32 @@ def _bottom(window: Window, ui: Ui, logs: LogBuffer, log_height: int) -> None:
         _put(window, y, 1, width - 1, _cell(line), attr=curses.A_DIM)
     _put(window, height - 2, 0, width, _cell(ui.status))
     # cut one short of the width: curses fails on the last cell
-    last = _last_line(ui, width - 1)
+    last = _last_line(ui, width - 1, usable=usable)
     _put(window, height - 1, 0, width - 1, last, attr=curses.A_REVERSE)
 
 
-def draw(window: Window, ui: Ui, logs: LogBuffer) -> None:
-    """Draw the framed list and detail (or form, or confirmation), logs and hints."""
+def draw(window: Window, ui: Ui, logs: LogBuffer) -> bool:
+    """Draw the list with the detail or confirmation, or the form; logs and hints.
+
+    Give False when the user cannot see what a key would do: a terminal too small, or
+    a confirmation that does not fit whole. No key may then confirm.
+    """
     rows = ui.rows()  # every call: it closes a form voided by a lost connection
     height, width = window.getmaxyx()
     window.erase()
     if width < MIN_WIDTH or height < MIN_HEIGHT:
         _put(window, 0, 0, width - 1, TOO_SMALL)  # curses fails on the last cell
         window.refresh()
-        return
+        return False
     # the form takes the full width: the list is not needed while editing
     left = 0 if ui.mode == "form" else max(24, width * 40 // 100)
     log_height = min(LOG_LINES, height - 10) if ui.mode == "browse" else 0
     box = height - 2 - log_height  # the status and hint lines are below the logs
     # the right pane has a margin of a space each side
     title, lines = _right(ui, width - left - 4, box - 2)
+    usable = len(lines) <= box - 2
+    if not usable:
+        lines = _wrapped([ENLARGE], width - left - 4)
     # the frames first, so that the lines of a pane are drawn one after the other
     if left:
         _frame(window, 0, 0, (box, left), "Home")
@@ -200,5 +203,6 @@ def draw(window: Window, ui: Ui, logs: LogBuffer) -> None:
         _rows(window, rows, ui.selected, box - 2, left - 2)
     for y, (line, attr) in enumerate(lines, start=1):
         _put(window, y, left + 2, width - left - 4, line, attr=attr)
-    _bottom(window, ui, logs, log_height)
+    _bottom(window, ui, logs, log_height, usable=usable)
     window.refresh()
+    return usable

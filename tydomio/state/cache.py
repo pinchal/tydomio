@@ -1,4 +1,4 @@
-"""The state of the Tydom as the MCP server knows it: raw `Data` by id, no I/O."""
+"""The state of the Tydom as the entry points know it: raw `Data` by id, no I/O."""
 
 import logging
 from collections.abc import Iterable

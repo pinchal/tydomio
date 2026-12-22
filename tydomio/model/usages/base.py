@@ -1,5 +1,6 @@
 """Shared pieces of the usage models: a reading, a tolerant enum, the base models."""
 
+import functools
 import logging
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -35,8 +36,8 @@ class Reading[T](BaseModel):
 class TydomEnum(StrEnum):
     """Enum of the values a field is known to take; others are kept as `str`.
 
-    Annotate a field `Reading[MyEnum | str]`: a value outside the enum is logged at
-    WARNING and kept as a plain `str`, so a new firmware value rejects no message.
+    Annotate a field `Reading[MyEnum | str]`: a value outside the enum is logged once
+    at WARNING and kept as a plain `str`, so a new firmware value rejects no message.
     """
 
     @classmethod
@@ -52,10 +53,16 @@ class TydomEnum(StrEnum):
         try:
             return cls(value)
         except ValueError:
-            # the value is message content: DEBUG only
-            logger.warning("Value outside the known values of %s", cls.__name__)
-            logger.debug("Unknown %s value: %r", cls.__name__, value)
+            _log_unknown(cls.__name__, value)
             return value
+
+
+# cached to log a value once: a caller may parse the same state again and again
+@functools.lru_cache(maxsize=256)
+def _log_unknown(enum: str, value: str) -> None:
+    # the value is message content: DEBUG only
+    logger.warning("Value outside the known values of %s", enum)
+    logger.debug("Unknown %s value: %r", enum, value)
 
 
 IndoorHumidity = Annotated[
