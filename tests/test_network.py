@@ -1,3 +1,4 @@
+import base64
 import ssl
 from collections.abc import Callable
 
@@ -54,6 +55,23 @@ async def test_get_authorization_answers_the_digest_challenge() -> None:
     authorization = await authorize(lambda _request: respond(401, DIGEST_CHALLENGE))
 
     assert authorization.startswith("Digest ")
+
+
+async def test_get_authorization_asks_the_challenge_as_a_websocket_upgrade() -> None:
+    # recent firmware answers a plain GET with nothing, only an upgrade gets the 401
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return respond(401, DIGEST_CHALLENGE)
+
+    await authorize(handler)
+
+    (request,) = requests
+    assert request.headers["Upgrade"] == "websocket"
+    assert "upgrade" in request.headers["Connection"].lower()
+    assert request.headers["Sec-WebSocket-Version"] == "13"
+    assert len(base64.b64decode(request.headers["Sec-WebSocket-Key"])) == 16
 
 
 @pytest.mark.parametrize(

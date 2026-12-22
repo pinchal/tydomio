@@ -1,5 +1,7 @@
 """Thin adapters to the real network, used by default by the client."""
 
+import base64
+import os
 import ssl
 from contextlib import AbstractAsyncContextManager
 
@@ -19,6 +21,16 @@ def tydom_ssl_context(*, local_access: bool) -> ssl.SSLContext:
     return context
 
 
+def _upgrade() -> dict[str, str]:
+    """Give the headers of a websocket upgrade request (RFC 6455)."""
+    return {
+        "Connection": "Upgrade",
+        "Upgrade": "websocket",
+        "Sec-WebSocket-Key": base64.b64encode(os.urandom(16)).decode(),
+        "Sec-WebSocket-Version": "13",
+    }
+
+
 async def get_authorization(
     *,
     url: str,
@@ -35,8 +47,9 @@ async def get_authorization(
     auth = httpx.DigestAuth(username=username, password=password)
 
     async with httpx.AsyncClient(verify=ssl_context, transport=transport) as client:
-        # build the get request on the endpoint
-        request = client.build_request(method="GET", url=url)
+        # build the get request on the endpoint, as a websocket upgrade: recent
+        # firmware answers a plain GET with nothing, only an upgrade gets the challenge
+        request = client.build_request(method="GET", url=url, headers=_upgrade())
 
         # initiate auth flow
         auth_flow = auth.auth_flow(request)
