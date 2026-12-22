@@ -143,7 +143,7 @@ excess.
   with a clear message; no secret in messages.
 - **Threats.** Before a feature that sends commands or accepts outside input (CLI, MCP
   tools), list what a mistake or a malicious caller could do through it, and cover each
-  case with a check and a test.
+  case with a check and a test. The list goes in the pull request, not in a document.
 
 ## Git
 

@@ -134,9 +134,10 @@ Model only what the box exposes. A field, a link or a behaviour that no endpoint
 the box shows is not modelled, even if the Delta Dore app knows about it.
 
 A write model may expose a field nobody has tried on a real box; say so in the pull
-request. [`docs/threats/writes.md`](threats/writes.md) records which writes were
-checked on a real box and which were not. A heating write is never tried by a test, an
-example or a default routine.
+request. A heating write is never tried by a test, an example or a default routine.
+Only these writes were checked on a real box, each acknowledged and applied: a shutter
+`position` and `positionCmd`, a shutter group `positionCmd`, and the `heatSetpoint` of a
+heating area.
 
 Tests never connect to a box. Only the capture tool does, run by hand.
 
