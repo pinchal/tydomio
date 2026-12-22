@@ -38,6 +38,8 @@ ANSWERS = {
 }
 SYNCED = "connected, synced"
 NO_KEY = -1
+# `y`, then nothing typed until the outcome shows: keys typed meanwhile are dropped
+SEND = (ord("y"), NO_KEY)
 
 
 class FakeScreen(FakeWindow):
@@ -46,7 +48,7 @@ class FakeScreen(FakeWindow):
     def __init__(self, *keys: int) -> None:
         """Give the keys in order, then no key (-1) for ever."""
         super().__init__()
-        self._keys = list(keys)
+        self.keys = list(keys)
         self._synced = False
         self.frames: list[list[str]] = []
         self.timeouts: list[int] = []
@@ -55,9 +57,9 @@ class FakeScreen(FakeWindow):
     def getch(self) -> int:
         """Give no key until the user can see the cache synced, then the next key."""
         self.reads += 1
-        if not self._synced or not self._keys:
+        if not self._synced or not self.keys:
             return NO_KEY
-        return self._keys.pop(0)
+        return self.keys.pop(0)
 
     def timeout(self, ms: int) -> None:
         """Record the delay asked."""
@@ -120,7 +122,7 @@ async def test_scenario_browse_and_quit() -> None:
 
 async def test_scenario_command_is_sent_once_after_confirmation() -> None:
     websocket = FakeWebsocket(reply=acknowledge_puts)
-    keys = (ENTER, ord("4"), ord("0"), *REVIEW, ord("y"), ord("q"))
+    keys = (ENTER, ord("4"), ord("0"), *REVIEW, *SEND, ord("q"))
     screen = FakeScreen(*keys)
 
     assert await run(screen, websocket) == 0
@@ -133,7 +135,7 @@ async def test_scenario_command_is_sent_once_after_confirmation() -> None:
 async def test_scenario_a_position_is_set_through_the_send_row() -> None:
     websocket = FakeWebsocket(reply=acknowledge_puts)
     # Enter on the position, Enter on the command (unset), Enter to review
-    keys = (ENTER, ord("5"), ord("0"), ENTER, ENTER, ENTER, ord("y"), ord("q"))
+    keys = (ENTER, ord("5"), ord("0"), ENTER, ENTER, ENTER, *SEND, ord("q"))
     screen = FakeScreen(*keys)
 
     assert await run(screen, websocket) == 0
@@ -143,7 +145,7 @@ async def test_scenario_a_position_is_set_through_the_send_row() -> None:
 
 
 async def test_sending_is_shown_before_the_result() -> None:
-    screen = FakeScreen(ENTER, ord("4"), ord("0"), *REVIEW, ord("y"), ord("q"))
+    screen = FakeScreen(ENTER, ord("4"), ord("0"), *REVIEW, *SEND, ord("q"))
 
     def acknowledge_once_sending_is_shown(sent: bytes) -> bytes | None:
         shown = any("sending…" in line for line in screen.shown())
@@ -173,12 +175,71 @@ async def test_a_second_command_within_the_interval_is_held_by_the_write_rate(
     # a 1000 s interval: the second command is held whatever the machine load
     monkeypatch.setattr(main, "WRITE_RATE", 0.001)
     websocket = FakeWebsocket(reply=acknowledge_puts)
-    one = (ENTER, ord("4"), ord("0"), *REVIEW, ord("y"))
+    one = (ENTER, ord("4"), ord("0"), *REVIEW, *SEND)
     screen = FakeScreen(*one, *one, ord("q"))
 
     assert await run(screen, websocket) == 0
     assert len(puts(websocket)) == 1
     assert any("not sent: rate_limited" in line for line in screen.frames[-1])
+
+
+async def test_scenario_heating_is_sent_once_after_the_word_yes() -> None:
+    websocket = FakeWebsocket(reply=acknowledge_puts)
+    screen = FakeScreen(*HEATING_CONFIRMATION, *TYPED_YES, ENTER, NO_KEY, ord("q"))
+
+    assert await run(screen, websocket) == 0
+    (sent,) = puts(websocket)
+    assert sent.split(b"\r\n")[0] == b"PUT /devices/20/endpoints/1/data HTTP/1.1"
+    assert "acknowledged" in screen.frames[-1]
+
+
+async def test_keys_typed_while_sending_are_dropped() -> None:
+    websocket = FakeWebsocket(reply=acknowledge_puts)
+    keys = (ENTER, ord("4"), *REVIEW, ord("y"), ord("q"), NO_KEY, ord("q"))
+    screen = FakeScreen(*keys)
+
+    assert await run(screen, websocket) == 0
+    # the first `q` did not quit: every key was read
+    assert screen.keys == []
+
+
+class ShrinkingScreen(FakeScreen):
+    """A screen resized at each KEY_RESIZE, to the next size given."""
+
+    def __init__(self, *keys: int, sizes: list[tuple[int, int]]) -> None:
+        """Start at the default size."""
+        super().__init__(*keys)
+        self._sizes = sizes
+
+    @override
+    def getch(self) -> int:
+        """Change the size before giving the resize."""
+        key = super().getch()
+        if key == curses.KEY_RESIZE:
+            self.size = self._sizes.pop(0)
+        return key
+
+
+async def test_nothing_is_confirmed_while_the_terminal_is_too_small() -> None:
+    websocket = FakeWebsocket(reply=acknowledge_puts)
+    review = (ENTER, ord("4"), *REVIEW)
+    keys = (*review, curses.KEY_RESIZE, ord("y"), curses.KEY_RESIZE, ord("n"))
+    screen = ShrinkingScreen(*keys, ord("q"), sizes=[(8, 40), (30, 100)])
+
+    assert await run(screen, websocket) == 0
+    assert puts(websocket) == []
+
+
+async def test_escape_and_quit_still_work_in_a_terminal_too_small() -> None:
+    websocket = FakeWebsocket(reply=acknowledge_puts)
+    review = (ENTER, ord("4"), *REVIEW)
+    # after Esc the confirmation is closed: `y` once enlarged sends nothing
+    keys = (*review, curses.KEY_RESIZE, ESC, curses.KEY_RESIZE, ord("y"))
+    sizes = [(8, 40), (30, 100), (8, 40)]
+    screen = ShrinkingScreen(*keys, curses.KEY_RESIZE, ord("q"), sizes=sizes)
+
+    assert await run(screen, websocket) == 0
+    assert puts(websocket) == []
 
 
 async def test_missing_variable_exits_2() -> None:

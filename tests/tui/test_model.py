@@ -16,7 +16,7 @@ from tests.tui.conftest import (
 from tydomio.model.data import Data
 from tydomio.scrub import Secrets
 from tydomio.state.cache import Cache
-from tydomio.state.writer import NotSent, Sent
+from tydomio.state.writer import NotSent, Policy, Sent
 from tydomio.tui.model import DetailLine, Row, Submission, Ui
 
 LEFT = "\N{SINGLE LEFT-POINTING ANGLE QUOTATION MARK}"
@@ -648,6 +648,19 @@ def test_a_heating_usage_scrubbed_from_the_display_still_needs_yes() -> None:
 
     assert press(ui, "y") is None
     assert press(ui, "es", ENTER) == Submission("e:30:1", {"selectedProg": 2}, "tui")
+
+
+def test_a_usage_not_known_as_a_shutter_needs_the_word_yes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # a usage added to no policy: the shutter stands for it, its policy emptied
+    nothing = Policy(frozenset(), frozenset(), frozenset())
+    monkeypatch.setattr("tydomio.tui.model.SHUTTER", nothing)
+    ui = Ui(make_cache(), SECRETS)
+    press(ui, ENTER, "2", *REVIEW)
+
+    assert press(ui, "y") is None
+    assert press(ui, "es", ENTER) == Submission(SHUTTER, {"position": 2}, "tui")
 
 
 def test_selected_gives_the_id_of_the_selected_item() -> None:

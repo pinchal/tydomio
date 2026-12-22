@@ -80,6 +80,18 @@ def test_unknown_enum_value_is_kept_as_str_and_logged_at_warning(
     assert "BLINK" not in warnings[0].getMessage()
 
 
+def test_an_unknown_enum_value_read_again_is_logged_once(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # a screen parses the cache at every draw; a value no other test reads
+    datum = Data(name="mode", validity="upToDate", value="STROBE")
+
+    for _ in range(3):
+        Lamp.from_data([datum])
+
+    assert len([r for r in caplog.records if r.levelno == logging.WARNING]) == 1
+
+
 def test_unknown_usage_has_no_model() -> None:
     assert parse_usage("noSuchUsage", []) is None
 
