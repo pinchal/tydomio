@@ -18,6 +18,7 @@ from tests.conftest import (
     FakeWebsocket,
     ScriptExhaustedError,
     put,
+    start_lines,
 )
 from tydomio.client import (
     AsyncTydomClient,
@@ -771,10 +772,6 @@ async def test_ping_sends_a_ping_then_waits_the_ping_interval() -> None:
 
 def shutter_write() -> WriteEndpoint[Shutter]:
     return WriteEndpoint(EndpointRef(10, 1, Shutter), ShutterWrite(position=42))
-
-
-def start_lines(*websockets: FakeWebsocket) -> list[bytes]:
-    return [sent.split(b"\r\n")[0] for ws in websockets for sent in ws.sent]
 
 
 async def test_connection_reconnection_and_pushes_send_nothing_but_pings() -> None:

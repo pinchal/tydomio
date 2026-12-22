@@ -11,12 +11,15 @@ import pytest
 
 from tests.builders import areas, config, data, devices
 from tests.conftest import (
+    REFRESH,
+    UNPROMPTED,
     FakeAuthorizationProvider,
     FakeConnectionFactory,
     FakeSleep,
     FakeWebsocket,
     answer_gets,
     put,
+    start_lines,
 )
 from tydomio.mcp_server import server
 from tydomio.state.cache import Cache
@@ -164,13 +167,6 @@ async def until_state(
     return state, request_id + 1
 
 
-REFRESH = b"POST /refresh/all HTTP/1.1"
-
-
-def start_lines(websocket: FakeWebsocket) -> list[bytes]:
-    return [m.split(b"\r\n")[0] for m in websocket.sent]
-
-
 async def until(condition: Callable[[], bool]) -> None:
     # a guard against a hang only
     async with asyncio.timeout(5):
@@ -230,13 +226,7 @@ async def test_end_to_end_reads_the_synced_state_then_a_push(
     assert await ended(run) == 0
     assert websocket.closed
     # reads never reach the Tydom: only the bootstrap requests and pings were sent
-    assert set(start_lines(websocket)) == {
-        b"GET /ping HTTP/1.1",
-        b"GET /configs/file HTTP/1.1",
-        b"GET /devices/data HTTP/1.1",
-        b"GET /areas/data HTTP/1.1",
-        REFRESH,
-    }
+    assert set(start_lines(websocket)) == UNPROMPTED
     out, err = capfd.readouterr()
     assert out == ""
     assert "tool results send equipment names and states to the MCP client" in err

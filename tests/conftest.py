@@ -166,6 +166,22 @@ def answer_gets(
     return reply
 
 
+REFRESH = b"POST /refresh/all HTTP/1.1"
+# what a synced client sends by itself: pings, the bootstrap reads and one refresh
+UNPROMPTED = {
+    b"GET /ping HTTP/1.1",
+    b"GET /configs/file HTTP/1.1",
+    b"GET /devices/data HTTP/1.1",
+    b"GET /areas/data HTTP/1.1",
+    REFRESH,
+}
+
+
+def start_lines(*websockets: FakeWebsocket) -> list[bytes]:
+    """Give the start line of each message sent on the websockets, in order."""
+    return [sent.split(b"\r\n")[0] for ws in websockets for sent in ws.sent]
+
+
 class FakeClock:
     """A monotonic clock the test moves."""
 
