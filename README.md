@@ -71,4 +71,3 @@ It connects to the real Tydom and can send commands to your equipment, heating
 included: Enter on a writable item opens a form, then a confirmation screen; `y` sends,
 and a heating command needs the typed word `yes` after a warning that it can leave the
 home unheated. Each command is sent once, never resent, and at most one per second.
-Threats and checks: [docs/threats/tui.md](docs/threats/tui.md).
